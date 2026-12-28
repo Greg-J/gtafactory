@@ -1,0 +1,47 @@
+{
+ "west": -10752,
+ "north": 10240,
+ "levels": [
+  {
+   "mpp": 0.25,
+   "tile_px": 1024,
+   "cols": 54,
+   "rows": 74,
+   "path": "levels/0/{column}/{row}.webp"
+  },
+  {
+   "mpp": 0.5,
+   "tile_px": 1024,
+   "cols": 27,
+   "rows": 37,
+   "path": "levels/1/{column}/{row}.webp"
+  },
+  {
+   "mpp": 1.0,
+   "tile_px": 1024,
+   "cols": 14,
+   "rows": 19,
+   "path": "levels/2/{column}/{row}.webp"
+  },
+  {
+   "mpp": 2.0,
+   "tile_px": 1024,
+   "cols": 7,
+   "rows": 10,
+   "path": "levels/3/{column}/{row}.webp"
+  },
+  {
+   "mpp": 4.0,
+   "tile_px": 1024,
+   "cols": 4,
+   "rows": 5,
+   "path": "levels/4/{column}/{row}.webp"
+  }
+ ],
+ "overview": {
+  "mpp": 8.0,
+  "file": "overview.webp",
+  "width": 1728,
+  "height": 2368
+ }
+}
