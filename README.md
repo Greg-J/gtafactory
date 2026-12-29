@@ -1,6 +1,6 @@
 # GTA Factory: the free GTA VI map tiles
 
-This is all of Leonida from straight above, at 25 cm per pixel, cut into tiles you can put on your own site. It's free, and the only thing we ask for is a link back to [gtafactory.com](https://gtafactory.com).
+This is all of Leonida from straight above, at 25 cm per pixel, cut into tiles you can put on your own site. There's a satellite map, a topographic map and the height of everything. It's free, and the only thing we ask for is a link back to [gtafactory.com](https://gtafactory.com).
 
 ## Who we are
 
@@ -16,19 +16,27 @@ ViceMap needed a good satellite picture of the state, so we made our own. It's 4
 
 ## What's in here
 
-The tiles are 1024 x 1024 lossless WebP. `map.json` has the same numbers as this table in a form your code can read.
-
-| Folder | Size of one pixel | Columns x rows |
+| Folder | What it is | Size |
 | --- | --- | --- |
-| `levels/0` | 25 cm | 54 x 74 |
-| `levels/1` | 50 cm | 27 x 37 |
-| `levels/2` | 1 m | 14 x 19 |
-| `levels/3` | 2 m | 7 x 10 |
-| `levels/4` | 4 m | 4 x 5 |
+| `levels` | The satellite map | 5.2 GB |
+| `topo` | The topographic map: contour lines, hill shading, water depth and place names | 1.9 GB |
+| `height` | The height of every pixel, as data | 0.4 GB |
 
-A tile's path is `levels/{level}/{column}/{row}.webp`. Columns count from the west and rows from the north, both starting at 0. There's also `overview.webp`, the whole map in one picture at 8 m per pixel.
+All three use the same grid, so tile 20/30 is the same place in each of them. The tiles are 1024 x 1024 lossless WebP. The satellite and topographic maps come in five zoom levels:
 
-The full set is around 5 GB. If you only need the zoomed-out levels, skip `levels/0`, which is most of it.
+| Level | Size of one pixel | Columns x rows |
+| --- | --- | --- |
+| `0` | 25 cm | 54 x 74 |
+| `1` | 50 cm | 27 x 37 |
+| `2` | 1 m | 14 x 19 |
+| `3` | 2 m | 7 x 10 |
+| `4` | 4 m | 4 x 5 |
+
+A tile's path is `levels/{level}/{column}/{row}.webp`, or `topo/levels/{level}/{column}/{row}.webp`. Columns count from the west and rows from the north, both starting at 0. Each map also has an `overview.webp`, the whole state in one picture at 8 m per pixel, and a `map.json` with these numbers in a form your code can read.
+
+You don't have to take everything. Level 0 is most of the download, so skip it if you only need the zoomed-out map.
+
+The topographic map has no roads on it. We draw those on top, and you can do the same with your own.
 
 ## Finding a place
 
@@ -41,9 +49,19 @@ Y =  10240 - pixels from the top  * meters per pixel
 
 So if you already have positions from the game, they'll land in the right spot without any fitting.
 
+## Reading the heights
+
+The height tiles only exist at 25 cm per pixel, at `height/{column}/{row}.webp`. They use the Mapbox Terrain-RGB format, which a lot of map libraries can already read:
+
+```
+height in meters = -10000 + (red * 65536 + green * 256 + blue) * 0.1
+```
+
+Sea level is about 0. You get the top of whatever is there, so that's roofs and treetops as well as ground, and the surface of the water rather than the bottom. A few pixels have no height. Those are fully transparent.
+
 ## Putting it on a page
 
-This is a complete page using [Leaflet](https://leafletjs.com). Save it next to the `levels` folder and open it through any web server.
+This is a complete page using [Leaflet](https://leafletjs.com). Save it next to the `levels` folder and open it through any web server. For the topographic map, put `topo/` in front of `levels` in the tile address.
 
 ```html
 <!doctype html>

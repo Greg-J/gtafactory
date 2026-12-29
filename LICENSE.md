@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 GTA Factory (https://gtafactory.com)
 
-"The tileset" means the map images and data files in this repository: the 25 cm per pixel map of Leonida and its smaller zoom levels.
+"The tileset" means the map images and data files in this repository: the 25 cm per pixel satellite map of Leonida, the topographic map and the height tiles, with their smaller zoom levels.
 
 ## What you may do
 
