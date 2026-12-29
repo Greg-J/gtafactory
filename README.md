@@ -34,9 +34,15 @@ All three use the same grid, so tile 20/30 is the same place in each of them. Th
 
 A tile's path is `levels/{level}/{column}/{row}.webp`, or `topo/levels/{level}/{column}/{row}.webp`. Columns count from the west and rows from the north, both starting at 0. Each map also has an `overview.webp`, the whole state in one picture at 8 m per pixel, and a `map.json` with these numbers in a form your code can read.
 
-You don't have to take everything. Level 0 is most of the download, so skip it if you only need the zoomed-out map.
+You don't have to take everything. The whole repo is about 7.5 GB, and level 0 is most of it. This gets you only the folders you name, here the satellite map at 1, 2 and 4 m per pixel:
 
-The topographic map has no roads on it. We draw those on top, and you can do the same with your own.
+```
+git clone --depth 1 --filter=blob:none --sparse https://github.com/Greg-J/gtafactory.git
+cd gtafactory
+git sparse-checkout set levels/2 levels/3 levels/4
+```
+
+The topographic map has no roads on it. We draw those on top, and you can do the same with your own. Its heights and depths are in feet.
 
 ## Finding a place
 
