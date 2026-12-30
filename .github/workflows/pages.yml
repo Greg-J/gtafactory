@@ -5,15 +5,20 @@ on:
     branches: [main]
     paths: [index.html, .github/workflows/pages.yml]
   workflow_dispatch:
+    inputs:
+      machine:
+        description: The machine to run on. Another name than the default is for a runner of our own.
+        default: ubuntu-latest
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
   group: pages
+  cancel-in-progress: true
 jobs:
   publish:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ inputs.machine || 'ubuntu-latest' }}
     timeout-minutes: 10
     environment:
       name: github-pages
@@ -23,10 +28,15 @@ jobs:
         with:
           sparse-checkout: /index.html
           sparse-checkout-cone-mode: false
-      - run: mkdir site && cp index.html site/
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
+      # The same package actions/upload-pages-artifact makes, which needs GNU tar on a Mac.
+      - run: tar -cf "$RUNNER_TEMP/artifact.tar" index.html
+        env:
+          COPYFILE_DISABLE: 1
+      - uses: actions/upload-artifact@v7
         with:
-          path: site
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
       - id: pages
         uses: actions/deploy-pages@v5
