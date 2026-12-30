@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#140c24">
+<title>GTA VI map tiles demo | GTA Factory</title>
+<meta name="description" content="All of Leonida from above at 25 cm per pixel, with sliders to change every color on it. The map tiles are free to use on your own site.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Outfit:wght@400..600&display=swap">
+<style>
+:root {
+  --panel: #140c24; --raised: #1d1335; --field: #281b47; --hover: #432f73; --line: #2e1f52;
+  --ink: #fdf6ff; --muted: #c6b5e3; --faint: #a593c9; --aqua: #1fe5d0; --pink: #ff5ca8; --peach: #ffb48a;
+  --sans: Outfit, system-ui, sans-serif; --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --shadow: 0 16px 40px rgba(5, 2, 12, .6); --focus: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #31567d; color: var(--ink); font: 400 14px/20px var(--sans); }
+[hidden] { display: none !important; }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 0; box-shadow: var(--focus); }
+svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+#map, #vignette { position: absolute; inset: 0; }
+#map { z-index: 0; background: #31567d; }
+#vignette { z-index: 1; pointer-events: none; }
+#picture { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+.card { position: absolute; z-index: 2; background: var(--panel); border-radius: 20px; box-shadow: var(--shadow); }
+#about { left: 16px; top: 16px; max-width: 300px; padding: 14px 16px; }
+#about h1 { font: 700 22px/24px var(--display); letter-spacing: .02em; text-transform: uppercase; }
+#about p { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 18px; }
+#about a { color: var(--aqua); border-radius: 4px; }
+#zoom { left: 16px; bottom: 16px; padding: 4px; border-radius: 22px; }
+#zoom button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); }
+#zoom button:hover { background: var(--hover); color: var(--ink); }
+#note { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 16px; }
+
+/* The adjustments panel */
+#adjust { right: 16px; top: 16px; width: 316px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; }
+#adjust.closed { width: 190px; }
+#adjust.closed #body { display: none; }
+#head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 16px; border-radius: 20px; text-align: left; }
+#head h2 { flex: 1; font: 600 13px/16px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+#head:focus-visible { box-shadow: inset 0 0 0 2px var(--aqua); }
+#head .icon, .group-head .icon { color: var(--muted); transform: rotate(180deg); }
+#adjust.closed #head .icon, .group.closed .group-head .icon { transform: none; }
+#state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+#state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--aqua); }
+#state.original { color: var(--peach); }
+#state.original::before { background: var(--peach); }
+#body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+#actions { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+#actions button { height: 32px; border-radius: 10px; background: var(--field); font-size: 12px; font-weight: 600; }
+#actions button:hover:not(:disabled) { background: var(--hover); }
+#actions button[aria-pressed=true] { background: var(--pink); color: #230819; }
+#actions button.done { background: var(--aqua); color: #04221f; }
+button:disabled { opacity: .42; cursor: default; }
+#groups { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; padding: 4px 0 12px; }
+
+.group + .group { border-top: 1px solid var(--line); }
+.group-head { display: flex; align-items: center; padding: 0 8px 0 12px; }
+.group-head h3 { flex: 1; margin: 0; }
+.group-head h3 button { display: flex; align-items: center; gap: 6px; width: 100%; height: 36px; border-radius: 4px; color: var(--muted); font: 600 12px/16px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.group-head h3 button:hover { color: var(--ink); }
+.group-head .icon { width: 16px; height: 16px; }
+.group-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 12px 12px; }
+.group.closed .group-body { display: none; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--aqua); flex: none; }
+.small { height: 24px; padding: 0 8px; border-radius: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.group-body .small { background: var(--field); }
+.small:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+
+.row-top { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.row label { flex: 1; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; user-select: none; }
+.row.edited label { color: var(--ink); }
+.undo { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; color: var(--muted); }
+.undo:hover { background: var(--hover); color: var(--aqua); }
+.undo .icon { width: 13px; height: 13px; }
+.num { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 5px; border: 1px solid transparent; border-radius: 4px; background: var(--field); color: var(--muted); font-size: 11px; }
+.num:focus-within { border-color: var(--aqua); }
+.num input { width: 44px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 600 12px/16px var(--sans); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+.num input::-webkit-inner-spin-button, .num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+input[type=range] { --track: linear-gradient(to right, var(--field) var(--a), var(--aqua) var(--a) var(--b), var(--field) var(--b)); display: block; width: 100%; height: 24px; margin: 3px 0 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; touch-action: pan-y; }
+input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 5px; background: var(--track); }
+input[type=range]::-moz-range-track { height: 5px; border-radius: 5px; background: var(--track); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4.5px; border: 2px solid var(--panel); border-radius: 50%; background: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .55); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid var(--panel); border-radius: 50%; background: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .55); }
+input[type=range]:hover::-webkit-slider-thumb { background: var(--aqua); }
+input[type=range]:hover::-moz-range-thumb { background: var(--aqua); }
+input[type=range]:focus-visible { outline: 0; }
+input[type=range]:focus-visible::-webkit-slider-thumb { background: var(--aqua); box-shadow: var(--focus); }
+input[type=range]:focus-visible::-moz-range-thumb { background: var(--aqua); box-shadow: var(--focus); }
+input[data-axis=temperature] { --track: linear-gradient(to right, #3a8dff, #3f3852 50%, #ff9d3b); }
+input[data-axis=tint] { --track: linear-gradient(to right, #39d97b, #3f3852 50%, #f04db8); }
+input[data-axis=hue] { --track: linear-gradient(to right, #2bd8d8, #388bff, #b359ff, #ff4785, #ff9933, #e6d835, #3ad976, #2bd8d8); }
+input[data-axis=cr] { --track: linear-gradient(to right, #2fd6e8, #3f3852 50%, #ff4c5e); }
+input[data-axis=mg] { --track: linear-gradient(to right, #ec4cc8, #3f3852 50%, #44e67e); }
+input[data-axis=yb] { --track: linear-gradient(to right, #f2d43d, #3f3852 50%, #4a8cff); }
+
+.tabs { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--field); }
+.tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 28px; border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed=true] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.swatch { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.colors button { position: relative; }
+.colors .swatch { width: 16px; height: 16px; }
+.colors .dot { position: absolute; right: 4px; top: 3px; box-shadow: 0 0 0 2px var(--field); }
+.rgb { --c: var(--ink); } .r { --c: #ff5c72; } .g { --c: #4df08a; } .b { --c: #529dff; }
+
+#curve { display: block; width: min(100%, 212px); aspect-ratio: 1; margin: 0 auto; border: 1px solid var(--line); border-radius: 10px; background: #0b0614; touch-action: none; user-select: none; cursor: crosshair; }
+#curve path, #curve circle { vector-effect: non-scaling-stroke; fill: none; stroke: var(--c); stroke-width: 2; }
+#curve .grid { stroke: var(--line); stroke-width: 1; }
+#curve .diagonal { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 3; opacity: .45; }
+#curve .ghost { stroke-width: 1.25; opacity: .32; }
+#curve circle { fill: var(--panel); cursor: grab; }
+#curve circle.selected { fill: var(--aqua); stroke: var(--ink); }
+#curve circle:focus-visible { outline: 0; stroke: var(--aqua); stroke-width: 3; }
+.foot { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.foot label { display: inline-flex; align-items: center; gap: 4px; }
+.foot .num input { width: 28px; }
+.foot b { color: var(--ink); font-size: 13px; font-weight: 600; }
+.foot .small:first-of-type { margin-left: auto; }
+
+@media (pointer: coarse) {
+  input[type=range] { height: 36px; }
+  input[type=range]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7.5px; }
+  input[type=range]::-moz-range-thumb { width: 20px; height: 20px; }
+  .undo { width: 30px; height: 30px; }
+  .tabs button, #actions button { height: 38px; }
+}
+/* On a phone the panel is a sheet at the bottom, so the map stays in view above it. */
+@media (max-width: 640px) {
+  #about { left: 12px; top: 12px; right: 12px; max-width: none; padding: 10px 16px; }
+  #adjust { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 54dvh; }
+  #adjust.closed { left: auto; width: 200px; }
+  #adjust #head .icon { transform: none; }
+  #adjust.closed #head .icon { transform: rotate(180deg); }
+  #adjust:not(.closed) ~ #zoom { display: none; }
+  #zoom { left: 12px; bottom: 12px; display: flex; padding: 0; }
+  #zoom button { width: 44px; height: 44px; }
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="vignette" hidden></div>
+<header id="about" class="card">
+  <h1>GTA VI map tiles</h1>
+  <p>All of Leonida at 25 cm per pixel, free from <a href="https://gtafactory.com">GTA Factory</a>. <a href="https://github.com/Greg-J/gtafactory">Get the tiles</a></p>
+</header>
+<section id="adjust" class="card" aria-label="Adjustments"></section>
+<div id="zoom" class="card" role="group" aria-label="Zoom">
+  <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (-)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button type="button" data-zoom="fit" aria-label="Show the whole map" title="Show the whole map (0)"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+</div>
+<p id="note" class="card" role="status">Loading the map</p>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin></script>
+<script type="module">
+// The demo on GitHub Pages reads the tiles from the repo, because a Pages site can't be larger than 1 GB. So does this file
+// when it is opened without a web server. Anywhere else it uses the levels folder next to it. Please host your own copy too.
+const TILES = location.protocol === 'file:' || location.hostname.endsWith('.github.io') ? 'https://raw.githubusercontent.com/Greg-J/gtafactory/main/' : '';
+
+const $ = (selector) => document.querySelector(selector);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// ---------- the settings ----------
+
+const slider = (key, label, min = -100, max = 100, step = 1, def = 0, unit = '') => ({ key, label, min, max, step, def, unit });
+const GROUPS = {
+  tone: ['Light & Tone', [
+    slider('exposure', 'Exposure', -3, 3, 0.05, 0, 'EV'), slider('brightness', 'Brightness'), slider('contrast', 'Contrast'),
+    slider('highlights', 'Highlights'), slider('shadows', 'Shadows'), slider('whites', 'Whites'), slider('blacks', 'Blacks'),
+    slider('gamma', 'Gamma', 0.2, 3, 0.01, 1),
+  ]],
+  color: ['All Colors', [
+    slider('temperature', 'Temperature'), slider('tint', 'Tint'), slider('vibrance', 'Vibrance'), slider('saturation', 'Saturation'),
+    slider('hue', 'Hue', -180, 180, 1, 0, '°'),
+  ]],
+  mix: ['Single Colors', [slider('hue', 'Hue', -180, 180, 1, 0, '°'), slider('saturation', 'Saturation'), slider('lightness', 'Lightness')]],
+  curves: ['Tone Curve', []],
+  balance: ['Color Balance', [slider('cr', 'Cyan – Red'), slider('mg', 'Magenta – Green'), slider('yb', 'Yellow – Blue')]],
+  vignette: ['Vignette', [
+    slider('amount', 'Amount', 0, 100, 1, 0, '%'), slider('size', 'Size', 0, 100, 1, 50, '%'), slider('softness', 'Softness', 0, 100, 1, 50, '%'),
+  ]],
+};
+// These groups hold the same sliders several times over, with a tab for each.
+const TABS = {
+  mix: { reds: 'Reds', oranges: 'Oranges', yellows: 'Yellows', greens: 'Greens', aquas: 'Aquas', blues: 'Blues', purples: 'Purples', magentas: 'Magentas' },
+  curves: { rgb: 'RGB', r: 'R', g: 'G', b: 'B' },
+  balance: { shadows: 'Shadows', midtones: 'Midtones', highlights: 'Highlights' },
+};
+// The middle of each color on the OKLCH color wheel, in degrees. The sea of this map is 240 to 270.
+const HUES = { reds: 27, oranges: 57, yellows: 100, greens: 142, aquas: 200, blues: 254, purples: 296, magentas: 340 };
+const MAX_POINTS = 16;
+
+const defaults = (group) => Object.fromEntries(GROUPS[group][1].map((c) => [c.key, c.def]));
+const defaultTab = (group) => (group === 'curves' ? [[0, 0], [255, 255]] : defaults(group));
+const defaultGroup = (group) => {
+  if (group in TABS) return { [group]: Object.fromEntries(Object.keys(TABS[group]).map((k) => [k, defaultTab(group)])) };
+  return group === 'vignette' ? { vignette: defaults(group) } : defaults(group);
+};
+const defaultSettings = () => Object.assign({}, ...Object.keys(GROUPS).map(defaultGroup));
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isDefault = (settings, group) => Object.entries(defaultGroup(group)).every(([k, v]) => same(settings[k], v));
+const fit = (c, v) => Number(clamp(Math.round(v / c.step) * c.step, c.min, c.max).toFixed(c.step < 1 ? 2 : 0));
+
+// ---------- the color math: most steps become a table of 256 output values, one row each in a small texture ----------
+
+const STEPS = 256;
+const tabulate = (f) => Array.from({ length: STEPS }, (_, i) => f(i / (STEPS - 1)));
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const toLinear = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+const toSrgb = (y) => { const c = clamp(y, 0, 1); return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055; };
+
+// Temperature and Tint as gains on linear light that keep the brightness the same.
+function whiteBalance({ temperature, tint }) {
+  const t = temperature / 100, n = tint / 100;
+  const r = 2 ** (0.42 * t + 0.18 * n), g = 2 ** (0.04 * t - 0.34 * n), b = 2 ** (-0.48 * t + 0.18 * n);
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return [r / light, g / light, b / light];
+}
+
+function tone(x, s) {
+  let v = clamp(x, 0, 1);
+  const blacks = s.blacks / 100, whites = s.whites / 100, shadows = s.shadows / 100, highlights = s.highlights / 100;
+  const brightness = s.brightness / 100, contrast = s.contrast / 100;
+  if (blacks < 0) v = clamp((v + blacks * 0.28) / (1 + blacks * 0.28), 0, 1);
+  else if (blacks > 0) v = blacks * 0.25 + v * (1 - blacks * 0.25);
+  if (whites > 0) v = clamp(v / (1 - whites * 0.28), 0, 1);
+  else if (whites < 0) v *= 1 + whites * 0.25;
+  if (s.gamma !== 1) v **= 1 / s.gamma;
+  if (shadows > 0) v = clamp(v + 0.55 * shadows * v ** 0.35 * (1 - v) ** 2.2, 0, 1);
+  else if (shadows < 0) v = clamp(v * (1 + 0.75 * shadows * (1 - v) ** 2), 0, 1);
+  if (highlights > 0) v = clamp(1 - (1 - v) * (1 - 0.75 * highlights * v * v), 0, 1);
+  else if (highlights < 0) v = clamp(v + 0.55 * highlights * v ** 2.2 * (0.25 + 0.75 * (1 - v) ** 0.45), 0, 1);
+  if (brightness) v = clamp(v + 0.35 * brightness * (0.45 + 0.55 * Math.sin(Math.PI * v)), 0, 1);
+  if (contrast > 0) {
+    const p = 1 + 1.8 * contrast;
+    const curved = v < 0.5 ? 0.5 * (2 * v) ** p : 1 - 0.5 * (2 * (1 - v)) ** p;
+    v = 0.5 * curved + 0.5 * clamp(0.5 + (v - 0.5) * (1 + 1.4 * contrast), 0, 1);
+  } else if (contrast < 0) v = clamp(0.5 + (v - 0.5) * (1 + 0.85 * contrast), 0, 1);
+  return clamp(v, 0, 1);
+}
+
+const toneTables = (s) => whiteBalance(s).map((gain) => {
+  const scale = gain * 2 ** s.exposure;
+  return tabulate((x) => tone(scale === 1 ? x : toSrgb(toLinear(x) * scale), s));
+});
+
+// Color balance by how bright a pixel is: what to add to each channel (screen) and what to take away (multiply).
+function balanceTables(balance) {
+  const shift = ({ cr, mg, yb }) => [cr - (mg + yb) / 2, mg - (cr + yb) / 2, yb - (cr + mg) / 2].map((v) => v / 100);
+  const low = shift(balance.shadows), mid = shift(balance.midtones), high = shift(balance.highlights);
+  const amount = (ch, x) => clamp(0.55 * (low[ch] * (1 - smoothstep(0.08, 0.58, x)) + mid[ch] * Math.max(0, Math.sin(Math.PI * x)) ** 1.35
+    + high[ch] * smoothstep(0.42, 0.92, x)), -0.92, 0.92);
+  return {
+    add: [0, 1, 2].map((ch) => tabulate((x) => clamp(amount(ch, x) * (0.25 + 0.75 * Math.min(1, x / 0.25)), 0, 0.95))),
+    take: [0, 1, 2].map((ch) => tabulate((x) => clamp(1 + amount(ch, x) * (0.35 + 0.65 * Math.min(1, (1 - x) / 0.25)), 0.05, 1))),
+  };
+}
+
+// A smooth curve through the points that never overshoots them (Fritsch-Carlson monotone cubic).
+function spline(points) {
+  const p = points.map(([x, y]) => [x / 255, y / 255]), n = p.length;
+  const h = [], d = [], m = [];
+  for (let k = 0; k < n - 1; k++) { h[k] = p[k + 1][0] - p[k][0]; d[k] = (p[k + 1][1] - p[k][1]) / h[k]; }
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let k = 1; k < n - 1; k++) {
+    const w1 = 2 * h[k] + h[k - 1], w2 = h[k] + 2 * h[k - 1];
+    m[k] = d[k - 1] * d[k] <= 0 ? 0 : (w1 + w2) / (w1 / d[k - 1] + w2 / d[k]);
+  }
+  for (let k = 0; k < n - 1; k++) {
+    if (Math.abs(d[k]) < 1e-9) { m[k] = m[k + 1] = 0; continue; }
+    const r = Math.hypot(m[k] / d[k], m[k + 1] / d[k]);
+    if (r > 3) { m[k] *= 3 / r; m[k + 1] *= 3 / r; }
+  }
+  return (x) => {
+    if (x <= p[0][0]) return p[0][1];
+    if (x >= p[n - 1][0]) return p[n - 1][1];
+    let k = 0;
+    while (x > p[k + 1][0]) k++;
+    const t = (x - p[k][0]) / h[k], t2 = t * t, t3 = t2 * t;
+    return clamp((2 * t3 - 3 * t2 + 1) * p[k][1] + (t3 - 2 * t2 + t) * h[k] * m[k] + (3 * t2 - 2 * t3) * p[k + 1][1] + (t3 - t2) * h[k] * m[k + 1], 0, 1);
+  };
+}
+const curveTables = (curves) => ['r', 'g', 'b'].map((ch) => {
+  const all = spline(curves.rgb), one = spline(curves[ch]);
+  return tabulate((x) => one(all(x)));
+});
+
+// How far to turn, saturate and lighten each hue. A color works fully around its own middle and fades into its neighbors.
+function mixTable(mix) {
+  const names = Object.keys(HUES);
+  return Array.from({ length: STEPS }, (_, i) => {
+    const hue = i / STEPS * 360, after = names.findIndex((n) => HUES[n] > hue), k = (after < 0 ? names.length : after) + names.length - 1;
+    const a = names[k % names.length], b = names[(k + 1) % names.length], turn = (deg) => (deg + 360) % 360;
+    const w = smoothstep(0.25, 0.75, turn(hue - HUES[a]) / turn(HUES[b] - HUES[a]));
+    const at = (key) => mix[a][key] * (1 - w) + mix[b][key] * w;
+    return [at('hue') * Math.PI / 180, 1 + at('saturation') / 100, at('lightness') / 100];
+  });
+}
+
+// ---------- drawing: every tile is a rectangle on the graphics card, and the shader below grades each pixel ----------
+
+const VERTEX = `#version 300 es
+uniform vec4 box; uniform float around; out vec2 at;
+void main() { vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = mix(vec2(-around), vec2(1. + around), corner); gl_Position = vec4(mix(box.xy, box.zw, corner), 0, 1); }`;
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D picture; uniform highp sampler2D tables;
+uniform float around; uniform bool graded, mixed; uniform mat3 turn; uniform float saturation, vibrance;
+in vec2 at; out vec4 color;
+
+vec3 cell(ivec3 i, int row) { return vec3(texelFetch(tables, ivec2(i.r, row), 0).r, texelFetch(tables, ivec2(i.g, row), 0).g, texelFetch(tables, ivec2(i.b, row), 0).b); }
+vec3 look(int row, vec3 v) { vec3 p = clamp(v, 0., 1.) * 255.; ivec3 i = ivec3(min(p, 254.)); return mix(cell(i, row), cell(i + 1, row), p - vec3(i)); }
+vec3 saturate(vec3 c, float amount) { return clamp(mix(vec3(dot(c, vec3(.213, .715, .072))), c, amount), 0., 1.); }
+
+// Single colors are changed in OKLCH, where a new hue keeps its lightness.
+vec3 single(vec3 c) {
+  c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c));
+  vec3 lms = pow(mat3(.4122214708, .2119034982, .0883024619, .5363325363, .6806995451, .2817188376, .0514459929, .1073969566, .6299787005) * c, vec3(1. / 3.));
+  vec3 lab = mat3(.2104542553, 1.9779984951, .0259040371, .793617785, -2.428592205, .7827717662, -.0040720468, .4505937099, -.808675766) * lms;
+  float chroma = length(lab.yz), hue = chroma > 0. ? atan(lab.z, lab.y) : 0., p = fract(hue / 6.283185307) * 256.;
+  vec3 change = mix(texelFetch(tables, ivec2(int(p) & 255, 4), 0).rgb, texelFetch(tables, ivec2((int(p) + 1) & 255, 4), 0).rgb, fract(p));
+  float light = change.z * smoothstep(0., .05, chroma); // grays have no color of their own, so they stay as they are
+  lab.x += light > 0. ? .9 * light * lab.x * (1. - lab.x) : .6 * light * lab.x;
+  lab.yz = chroma * change.y * vec2(cos(hue + change.x), sin(hue + change.x));
+  lms = mat3(1, 1, 1, .3963377774, -.1055613458, -.0894841775, .2158037573, -.0638541728, -1.291485548) * lab;
+  c = clamp(mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.707614701) * (lms * lms * lms), 0., 1.);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
+}
+
+void main() {
+  vec4 source;
+  if (around > 0.) source = textureLod(picture, at, 2. + 4. * min(1., 8. * length(max(abs(at - .5) - .5, 0.)))); // past the map its edge colors drift out to sea
+  else source = texture(picture, at);
+  if (source.a < .999) discard; // tiles on the edge are empty where the map ends
+  vec3 c = source.rgb;
+  if (graded) {
+    c = look(0, c);
+    vec3 light = vec3(dot(c, vec3(.2126, .7152, .0722))), add = look(1, light);
+    c = (c + add - c * add) * look(2, light);
+    if (mixed) c = single(c);
+    c = saturate(clamp(turn * c, 0., 1.), saturation);
+    // Vibrance: saturation again, but the less color a pixel already has, the more it gets.
+    c = mix(c, saturate(c, vibrance), clamp(1. - max(c.r, max(c.g, c.b)) + min(c.r, min(c.g, c.b)), 0., 1.));
+    c = look(3, c);
+  }
+  color = vec4(c, 1);
+}`;
+
+const canvas = $('#map').appendChild(Object.assign(document.createElement('canvas'), { id: 'picture' }));
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+const note = (text) => { $('#note').hidden = !text; $('#note').textContent = text; };
+if (!gl) { note('This page needs WebGL 2, which this browser has turned off or does not have.'); throw new Error('no WebGL 2'); }
+canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+canvas.addEventListener('webglcontextrestored', () => location.reload()); // the settings and the place are kept
+
+const program = gl.createProgram();
+for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+}
+gl.linkProgram(program);
+if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'shader');
+gl.useProgram(program);
+const uniform = Object.fromEntries(['box', 'around', 'picture', 'tables', 'graded', 'mixed', 'turn', 'saturation', 'vibrance'].map((n) => [n, gl.getUniformLocation(program, n)]));
+
+function makeTexture(smooth) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return texture;
+}
+gl.uniform1i(uniform.picture, 0);
+gl.uniform1i(uniform.tables, 1);
+const sea = makeTexture(true); // until the overview is there
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([49, 86, 125, 255]));
+gl.activeTexture(gl.TEXTURE1);
+makeTexture(false);
+gl.activeTexture(gl.TEXTURE0);
+
+function applyColors() {
+  const s = settings, { add, take } = balanceTables(s.balance), rows = [toneTables(s), add, take, curveTables(s.curves)];
+  const data = new Float32Array(STEPS * 5 * 4);
+  rows.forEach((channels, row) => channels.forEach((table, ch) => table.forEach((v, i) => { data[(row * STEPS + i) * 4 + ch] = v; })));
+  mixTable(s.mix).forEach((v, i) => data.set(v, (4 * STEPS + i) * 4));
+  gl.activeTexture(gl.TEXTURE1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, STEPS, 5, 0, gl.RGBA, gl.FLOAT, data);
+  gl.activeTexture(gl.TEXTURE0);
+  const cos = Math.cos(s.hue * Math.PI / 180), sin = Math.sin(s.hue * Math.PI / 180);
+  gl.uniformMatrix3fv(uniform.turn, true, [
+    0.213 + cos * 0.787 - sin * 0.213, 0.715 - cos * 0.715 - sin * 0.715, 0.072 - cos * 0.072 + sin * 0.928,
+    0.213 - cos * 0.213 + sin * 0.143, 0.715 + cos * 0.285 + sin * 0.140, 0.072 - cos * 0.072 - sin * 0.283,
+    0.213 - cos * 0.213 - sin * 0.787, 0.715 - cos * 0.715 + sin * 0.715, 0.072 + cos * 0.928 + sin * 0.072,
+  ]);
+  gl.uniform1f(uniform.saturation, 1 + s.saturation / 100);
+  gl.uniform1f(uniform.vibrance, 1 + s.vibrance / 100 * (s.vibrance > 0 ? 1.15 : 0.9));
+  gl.uniform1i(uniform.mixed, !isDefault(s, 'mix'));
+  gl.uniform1i(uniform.graded, !original && Object.keys(GROUPS).some((g) => g !== 'vignette' && !isDefault(s, g)));
+}
+
+function applyVignette() {
+  const { amount, size, softness } = settings.vignette, edge = $('#vignette');
+  edge.hidden = original || !amount;
+  if (edge.hidden) return;
+  const middle = 0.22 + 1.08 * size / 100, half = 0.02 + 0.68 * softness / 100;
+  const inner = Math.max(0, middle - half), outer = Math.max(inner + 0.02, middle + half);
+  const stops = Array.from({ length: 17 }, (_, i) => `rgba(0, 0, 0, ${(amount / 100 * smoothstep(0, 1, i / 16)).toFixed(4)}) ${((inner + (outer - inner) * i / 16) * 100).toFixed(2)}%`);
+  edge.style.backgroundImage = `radial-gradient(50% 50% at center, ${stops.join(', ')})`;
+}
+
+let frame = 0;
+function apply() {
+  frame ||= requestAnimationFrame(() => { frame = 0; applyColors(); applyVignette(); drawMap(); });
+}
+
+// ---------- remembering the settings in this browser ----------
+
+const STORE = 'gtafactory.adjustments.v1';
+let settings = defaultSettings(), open = !matchMedia('(max-width: 640px), (max-height: 520px)').matches;
+let original = false, point = 0;
+const picked = { mix: 'blues', curves: 'rgb', balance: 'midtones' };
+
+function cleanCurve(raw) {
+  const points = new Map();
+  for (const [x, y] of raw) if (Number.isFinite(x) && Number.isFinite(y)) points.set(Math.round(clamp(x, 0, 255)), Math.round(clamp(y, 0, 255)));
+  const list = [...points].sort((a, b) => a[0] - b[0]).slice(0, MAX_POINTS);
+  return list.length > 1 ? list : defaultTab('curves');
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE));
+  if (saved) {
+    const read = (group, from, to) => { for (const c of GROUPS[group][1]) if (Number.isFinite(from[c.key])) to[c.key] = fit(c, from[c.key]); };
+    const next = defaultSettings(), s = saved.settings;
+    read('tone', s, next); read('color', s, next); read('vignette', s.vignette ?? {}, next.vignette);
+    for (const group of ['mix', 'balance']) for (const k in TABS[group]) read(group, s[group]?.[k] ?? {}, next[group][k]);
+    for (const k in TABS.curves) next.curves[k] = cleanCurve(s.curves?.[k] ?? []);
+    settings = next; open = saved.open === true;
+  }
+} catch { /* nothing saved, or no storage: start from the original colors */ }
+
+let saving = 0;
+function save() {
+  clearTimeout(saving);
+  saving = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify({ open, settings })); } catch { /* no storage */ } }, 150);
+}
+
+// Only what was changed, as JSON.
+function settingsJson() {
+  const out = { version: 1 };
+  for (const g of ['tone', 'color']) for (const c of GROUPS[g][1]) if (settings[c.key] !== c.def) out[c.key] = settings[c.key];
+  for (const g in TABS) {
+    const tabs = Object.entries(settings[g]).filter(([, v]) => !same(v, defaultTab(g)));
+    if (tabs.length) out[g] = Object.fromEntries(tabs.map(([k, v]) => [k, g === 'curves' ? v : Object.fromEntries(Object.entries(v).filter(([, n]) => n))]));
+  }
+  if (settings.vignette.amount) out.vignette = settings.vignette;
+  return JSON.stringify(out, null, 2);
+}
+
+// ---------- the panel ----------
+
+const CHEVRON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const UNDO = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h10a5 5 0 1 1 0 10H9M3 10l4-4M3 10l4 4"/></svg>';
+const rowMarkup = (group, c) => `<div class="row" data-row="${group}.${c.key}">
+  <div class="row-top">
+    <label for="${group}-${c.key}" title="Double-click to reset">${c.label}</label>
+    <button type="button" class="undo" data-do="reset-one" aria-label="Reset ${c.label}" title="Reset ${c.label}" hidden>${UNDO}</button>
+    <span class="num"><input type="number" min="${c.min}" max="${c.max}" step="${c.step}" aria-label="${c.label} value">${c.unit}</span>
+  </div>
+  <input type="range" id="${group}-${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" data-axis="${group === 'mix' ? `mix-${c.key}` : c.key}">
+</div>`;
+const tabsMarkup = (group, label) => `<div class="tabs ${group === 'mix' ? 'colors' : ''}" role="group" aria-label="${label}">${Object.entries(TABS[group])
+  .map(([k, name]) => `<button type="button" data-do="pick" data-key="${k}" ${group === 'mix' ? `aria-label="${name}" title="${name}"` : ''}>${{
+    mix: `<i class="swatch" style="--c: oklch(.7 .16 ${HUES[k]})"></i>`, curves: `<i class="swatch ${k}"></i>${name}`, balance: name }[group]}<i class="dot" hidden></i></button>`).join('')}</div>`;
+const RESET_TAB = '<button type="button" class="small" data-do="reset-tab"></button>';
+const EXTRA = {
+  mix: `${tabsMarkup('mix', 'Which color to change')}<div class="foot"><b id="mix-name"></b>${RESET_TAB}</div>`,
+  curves: `${tabsMarkup('curves', 'Curve channel')}
+    <svg id="curve" viewBox="-10 -10 275 275" role="group" aria-label="Tone curve. Click to add a point, drag to move it, double-click to remove it.">
+      <path class="grid" d="M0 0H255V255H0ZM63.75 0V255M127.5 0V255M191.25 0V255M0 63.75H255M0 127.5H255M0 191.25H255"/><path class="diagonal" d="M0 255L255 0"/>
+      <g id="lines"></g><g id="points"></g>
+    </svg>
+    <div class="foot"><label>In <span class="num"><input type="number" id="point-in" min="0" max="255"></span></label><label>Out <span class="num"><input type="number" id="point-out" min="0" max="255"></span></label>
+      <button type="button" class="small" data-do="remove-point">Remove</button>${RESET_TAB}</div>`,
+  balance: `${tabsMarkup('balance', 'Which tones to change')}<div class="foot">${RESET_TAB}</div>`,
+};
+
+const panel = $('#adjust');
+panel.innerHTML = `<button type="button" id="head" aria-controls="body"><h2>Adjustments</h2><span id="state" role="status" hidden></span>${CHEVRON}</button>
+  <div id="body">
+    <div id="actions">
+      <button type="button" data-do="original" title="Compare with the original colors">Original</button>
+      <button type="button" data-do="copy" title="Copy these settings as JSON">Copy</button>
+      <button type="button" data-do="reset-all">Reset all</button>
+    </div>
+    <div id="groups">${Object.entries(GROUPS).map(([key, [title, controls]]) => `<section class="group" data-group="${key}">
+      <div class="group-head"><h3><button type="button" data-do="fold" aria-expanded="true">${title}<i class="dot" hidden></i>${CHEVRON}</button></h3>
+        <button type="button" class="small" data-do="reset-group" aria-label="Reset ${title}" hidden>Reset</button></div>
+      <div class="group-body">${EXTRA[key] ?? ''}${controls.map((c) => rowMarkup(key, c)).join('')}</div>
+    </section>`).join('')}</div>
+  </div>`;
+
+const rows = [...panel.querySelectorAll('.row')].map((el) => {
+  const [group, key] = el.dataset.row.split('.');
+  return { el, group, c: GROUPS[group][1].find((c) => c.key === key), range: el.querySelector('[type=range]'), num: el.querySelector('[type=number]'), undo: el.querySelector('.undo') };
+});
+const home = ({ group }) => (group in TABS ? settings[group][picked[group]] : group === 'vignette' ? settings.vignette : settings);
+const groupOf = (el) => el.closest('.group').dataset.group;
+const rowOf = (target) => { const el = target.closest('.row'); return el && rows.find((r) => r.el === el); };
+const button = (action) => panel.querySelector(`[data-do="${action}"]`);
+
+function drawCurve() {
+  const channel = picked.curves;
+  const line = (ch) => {
+    const f = spline(settings.curves[ch]), xs = [...new Set([...Array(64).keys()].map((i) => i * 4).concat(255, settings.curves[ch].map((p) => p[0])))].sort((a, b) => a - b);
+    return `<path class="${ch}${ch === channel ? '' : ' ghost'}" d="M${xs.map((x) => `${x} ${(255 - f(x / 255) * 255).toFixed(2)}`).join('L')}"/>`;
+  };
+  $('#lines').innerHTML = Object.keys(TABS.curves).filter((ch) => ch !== channel && !same(settings.curves[ch], defaultTab('curves'))).map(line).join('') + line(channel);
+  // The handles stay the same elements while they move, so a double-click and the keyboard focus survive.
+  const points = settings.curves[channel], handles = $('#points');
+  point = clamp(point, 0, points.length - 1);
+  while (handles.children.length > points.length) handles.lastChild.remove();
+  while (handles.children.length < points.length) handles.append(document.createElementNS('http://www.w3.org/2000/svg', 'circle'));
+  points.forEach(([x, y], i) => {
+    const set = { class: `${channel}${i === point ? ' selected' : ''}`, cx: x, cy: 255 - y, r: i === point ? 7.5 : 5.5, tabindex: 0, role: 'slider', 'aria-valuemin': 0, 'aria-valuemax': 255, 'aria-valuenow': y, 'aria-label': `${TABS.curves[channel]} point ${i + 1}, in ${x}, out ${y}` };
+    for (const k in set) handles.children[i].setAttribute(k, set[k]);
+  });
+  for (const [input, v] of [[$('#point-in'), points[point][0]], [$('#point-out'), points[point][1]]]) if (document.activeElement !== input) input.value = v;
+  button('remove-point').disabled = point === 0 || point === points.length - 1;
+}
+
+function draw() {
+  for (const row of rows) {
+    const { c } = row, v = home(row)[c.key], at = (x) => (x - c.min) / (c.max - c.min) * 100;
+    row.el.classList.toggle('edited', v !== c.def);
+    row.undo.hidden = v === c.def;
+    row.range.value = v;
+    row.range.style.setProperty('--a', `${Math.min(at(v), at(c.def))}%`);
+    row.range.style.setProperty('--b', `${Math.max(at(v), at(c.def))}%`);
+    if (document.activeElement !== row.num) row.num.value = v.toFixed(c.step < 1 ? 2 : 0);
+  }
+  drawCurve();
+  for (const group in TABS) {
+    const el = panel.querySelector(`[data-group="${group}"]`), name = TABS[group][picked[group]], reset = el.querySelector('[data-do="reset-tab"]');
+    const plain = (k) => same(settings[group][k], defaultTab(group));
+    for (const b of el.querySelectorAll('[data-do="pick"]')) {
+      b.setAttribute('aria-pressed', b.dataset.key === picked[group]);
+      b.querySelector('.dot').hidden = plain(b.dataset.key);
+    }
+    reset.textContent = `Reset ${name}`;
+    reset.disabled = plain(picked[group]);
+  }
+  // The single color sliders show what the picked color turns into.
+  const hue = HUES[picked.mix], ramp = (stops) => `linear-gradient(to right, ${stops.join(', ')})`;
+  $('#mix-name').textContent = TABS.mix[picked.mix];
+  $('#mix-hue').style.setProperty('--track', ramp(Array.from({ length: 25 }, (_, i) => `oklch(.7 .15 ${hue - 180 + i * 15})`)));
+  $('#mix-saturation').style.setProperty('--track', ramp([0, 0.09, 0.18].map((c) => `oklch(.7 ${c} ${hue})`)));
+  $('#mix-lightness').style.setProperty('--track', ramp([0.25, 0.6, 0.92].map((l) => `oklch(${l} .1 ${hue})`)));
+  let edited = false;
+  for (const el of panel.querySelectorAll('.group')) {
+    const plain = isDefault(settings, el.dataset.group);
+    edited ||= !plain;
+    el.querySelector('.group-head .dot').hidden = plain;
+    el.querySelector('[data-do="reset-group"]').hidden = plain;
+  }
+  panel.classList.toggle('closed', !open);
+  $('#head').setAttribute('aria-expanded', open);
+  $('#state').hidden = !edited;
+  $('#state').className = original ? 'original' : '';
+  $('#state').textContent = original ? 'Original' : 'Edited';
+  button('original').setAttribute('aria-pressed', original);
+  button('reset-all').disabled = !edited;
+}
+function changed() { draw(); apply(); save(); }
+
+function setRow(row, value) {
+  const v = fit(row.c, value);
+  if (!Number.isFinite(v) || home(row)[row.c.key] === v) return;
+  home(row)[row.c.key] = v;
+  changed();
+}
+
+const ACTIONS = {
+  original() { original = !original; },
+  async copy(b) {
+    try { await navigator.clipboard.writeText(settingsJson()); } catch { return; }
+    b.textContent = 'Copied'; b.classList.add('done');
+    setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1400);
+  },
+  'reset-all'() { settings = defaultSettings(); original = false; },
+  'reset-group'(b) { Object.assign(settings, defaultGroup(groupOf(b))); },
+  'reset-one'(b) { const row = rowOf(b); setRow(row, row.c.def); },
+  fold(b) { b.setAttribute('aria-expanded', !b.closest('.group').classList.toggle('closed')); },
+  pick(b) { picked[groupOf(b)] = b.dataset.key; if (groupOf(b) === 'curves') point = 0; },
+  'reset-tab'(b) { const group = groupOf(b); settings[group][picked[group]] = defaultTab(group); },
+  'remove-point'() { removePoint(point); },
+};
+panel.addEventListener('click', (e) => {
+  if (e.target.closest('#head')) { open = !open; changed(); return; }
+  const b = e.target.closest('[data-do]');
+  if (b) { ACTIONS[b.dataset.do](b); changed(); }
+});
+panel.addEventListener('dblclick', (e) => {
+  const row = e.target.closest('label, [type=range]') && rowOf(e.target);
+  if (row) setRow(row, row.c.def);
+});
+panel.addEventListener('input', (e) => {
+  const row = rowOf(e.target);
+  if (row) { if (e.target.value !== '') setRow(row, e.target.valueAsNumber); return; }
+  if (e.target.id.startsWith('point-') && e.target.value !== '') {
+    const [x, y] = settings.curves[picked.curves][point];
+    movePoint(point, ...(e.target.id === 'point-in' ? [e.target.valueAsNumber, y] : [x, e.target.valueAsNumber]));
+  }
+});
+panel.addEventListener('focusout', () => requestAnimationFrame(draw)); // a half-typed number goes back to the real one
+
+// ---------- the tone curve: click to add a point, drag to move it, double-click or drag it out to remove it ----------
+
+const curve = $('#curve');
+function movePoint(i, x, y) {
+  const points = settings.curves[picked.curves];
+  const lo = i ? points[i - 1][0] + 2 : 0, hi = i < points.length - 1 ? points[i + 1][0] - 2 : 255;
+  points[i] = [Math.round(clamp(x, lo, Math.max(lo, hi))), Math.round(clamp(y, 0, 255))];
+  changed();
+}
+function removePoint(i) {
+  const points = settings.curves[picked.curves];
+  if (i <= 0 || i >= points.length - 1) return;
+  points.splice(i, 1);
+  point = i - 1;
+  changed();
+}
+function curvePosition(e) {
+  const box = curve.getBoundingClientRect(), scale = 275 / box.width;
+  return {
+    x: (e.clientX - box.left) * scale - 10, y: 265 - (e.clientY - box.top) * scale,
+    outside: e.clientX < box.left - 24 || e.clientX > box.right + 24 || e.clientY < box.top - 24 || e.clientY > box.bottom + 24,
+  };
+}
+function pointNear({ x, y }) {
+  const far = settings.curves[picked.curves].map((p) => Math.hypot(p[0] - x, p[1] - y)), best = Math.min(...far);
+  return best < 14 ? far.indexOf(best) : -1;
+}
+let dragging = false;
+curve.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  const at = curvePosition(e), points = settings.curves[picked.curves];
+  let i = pointNear(at);
+  if (i < 0) {
+    const x = Math.round(clamp(at.x, 0, 255)), y = Math.round(clamp(at.y, 0, 255));
+    i = points.findIndex((p) => Math.abs(p[0] - x) <= 4);
+    if (i >= 0) points[i] = [points[i][0], y];
+    else if (points.length >= MAX_POINTS) return;
+    else { points.push([x, y]); points.sort((a, b) => a[0] - b[0]); i = points.findIndex((p) => p[0] === x); }
+  }
+  point = i; dragging = true;
+  curve.setPointerCapture(e.pointerId);
+  changed();
+  curve.querySelectorAll('circle')[i].focus({ preventScroll: true });
+  e.preventDefault();
+});
+curve.addEventListener('pointermove', (e) => { if (dragging) { const { x, y } = curvePosition(e); movePoint(point, x, y); } });
+curve.addEventListener('pointerup', (e) => { if (dragging && curvePosition(e).outside) removePoint(point); dragging = false; });
+curve.addEventListener('pointercancel', () => { dragging = false; });
+curve.addEventListener('dblclick', (e) => {
+  const i = pointNear(curvePosition(e)), last = settings.curves[picked.curves].length - 1;
+  if (i === 0) movePoint(0, 0, 0); else if (i === last) movePoint(i, 255, 255); else removePoint(i);
+});
+curve.addEventListener('keydown', (e) => {
+  const i = [...curve.querySelectorAll('circle')].indexOf(e.target), step = e.shiftKey ? 10 : 1;
+  if (i < 0) return;
+  const [x, y] = settings.curves[picked.curves][i];
+  const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+  if (move) { point = i; movePoint(i, x + move[0], y + move[1]); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') { removePoint(i); curve.querySelectorAll('circle')[point].focus({ preventScroll: true }); }
+  else return;
+  e.preventDefault();
+});
+
+draw();
+applyColors();
+applyVignette();
+
+// ---------- the map ----------
+
+// Game coordinates in meters: [Y, X], north is up. At zoom 0 a meter is one pixel, so level 0 (25 cm) is zoom 2 and level 4 is zoom -2.
+const WEST = -10752, NORTH = 10240, bounds = L.latLngBounds([-8704, WEST], [NORTH, 3072]);
+const map = L.map('map', {
+  crs: L.extend({}, L.CRS.Simple, { transformation: new L.Transformation(1, -WEST, -1, NORTH) }),
+  minZoom: -6, maxZoom: 4, zoomSnap: 0, zoomControl: false, attributionControl: false, zoomAnimation: false,
+  scrollWheelZoom: false, keyboard: false, maxBounds: bounds.pad(0.25), maxBoundsViscosity: 0.8,
+});
+const COARSEST = 4, tileMeters = (level) => 256 * 2 ** level, columns = (level) => Math.ceil(54 / 2 ** level), lines = (level) => Math.ceil(74 / 2 ** level);
+const tiles = new Map(); // 'level/column/row' -> the tile, with its texture once it has loaded
+let overview = null;
+
+// What is on the screen, in meters from the top left corner of the map.
+function view() {
+  const { x: width, y: height } = map.getSize(), corner = map.containerPointToLatLng([0, 0]), scale = 2 ** map.getZoom();
+  const density = Math.min(devicePixelRatio || 1, 2);
+  // The level closest to the screen's own pixels. Past the coarsest one the overview is sharp enough by itself.
+  const level = Math.max(0, Math.round(2 - map.getZoom() - Math.log2(density)));
+  return { left: corner.lng - WEST, top: NORTH - corner.lat, width: width / scale, height: height / scale, level, w: Math.round(width * density), h: Math.round(height * density) };
+}
+
+function drawMap() {
+  const v = view();
+  if (canvas.width !== v.w || canvas.height !== v.h) { canvas.width = v.w; canvas.height = v.h; }
+  gl.viewport(0, 0, v.w, v.h);
+  const picture = (texture, x0, y0, x1, y1) => {
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform4f(uniform.box, (x0 - v.left) / v.width * 2 - 1, 1 - (y0 - v.top) / v.height * 2, (x1 - v.left) / v.width * 2 - 1, 1 - (y1 - v.top) / v.height * 2);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  const [width, height] = [13824, 18944], around = 4;
+  if (overview) {
+    gl.uniform1f(uniform.around, around);
+    picture(overview, -around * width, -around * height, (1 + around) * width, (1 + around) * height);
+    gl.uniform1f(uniform.around, 0);
+    picture(overview, 0, 0, width, height);
+  } else picture(sea, v.left, v.top, v.left + v.width, v.top + v.height);
+  if (v.level > COARSEST) return;
+  // Coarse tiles first and the right level last, so a tile that is still loading shows what is known of its place.
+  const shown = [...tiles.values()].filter((t) => t.texture && t.level >= v.level - 1).sort((a, b) => (a.level === v.level) - (b.level === v.level) || b.level - a.level);
+  for (const t of shown) {
+    const m = tileMeters(t.level), x = t.x * m, y = t.y * m;
+    if (x > v.left + v.width || y > v.top + v.height || x + m < v.left || y + m < v.top) continue;
+    t.seen = performance.now();
+    picture(t.texture, x, y, x + m, y + m);
+  }
+}
+
+async function getPicture(file, signal) {
+  const answer = await fetch(TILES + file, { signal });
+  if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
+  return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+function upload(bitmap, small) {
+  const texture = makeTexture(true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+  if (small) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+  bitmap.close();
+  return texture;
+}
+
+async function loadTile(key, t) {
+  t.stop = new AbortController();
+  tiles.set(key, t);
+  try {
+    const bitmap = await getPicture(`levels/${key}.webp`, t.stop.signal);
+    if (t.stop.signal.aborted) { bitmap.close(); return; }
+    t.texture = upload(bitmap);
+    apply();
+  } catch {
+    if (t.stop.signal.aborted) return;
+    t.failed = true; // the next coarser tile takes its place, and it gets another try in half a minute
+    setTimeout(() => tiles.delete(key), 30000);
+    loadSoon();
+  }
+}
+
+function loadTiles() {
+  const v = view(), needed = new Map(), margin = 0.25;
+  if (v.level <= COARSEST) {
+    const m = tileMeters(v.level), first = (from) => Math.max(0, Math.floor(from / m - margin)), last = (to, count) => Math.min(count - 1, Math.floor(to / m + margin));
+    for (let x = first(v.left); x <= last(v.left + v.width, columns(v.level)); x++) for (let y = first(v.top); y <= last(v.top + v.height, lines(v.level)); y++) {
+      const t = { level: v.level, x, y, far: Math.hypot((x + 0.5) * m - v.left - v.width / 2, (y + 0.5) * m - v.top - v.height / 2) };
+      const key = () => `${t.level}/${t.x}/${t.y}`;
+      while (tiles.get(key())?.failed) { t.level++; t.x >>= 1; t.y >>= 1; }
+      if (t.level <= COARSEST) needed.set(key(), t);
+    }
+  }
+  for (const [key, t] of tiles) if (!t.texture && !t.failed && !needed.has(key)) { t.stop.abort(); tiles.delete(key); }
+  for (const [key, t] of [...needed].sort((a, b) => a[1].far - b[1].far)) if (!tiles.has(key)) loadTile(key, t);
+  // Forget the tiles that were out of sight the longest.
+  const old = [...tiles].filter(([key, t]) => t.texture && !needed.has(key)).sort((a, b) => (a[1].seen ?? 0) - (b[1].seen ?? 0));
+  for (const [key, t] of old.slice(0, Math.max(0, tiles.size - Math.max(24, needed.size * 2)))) { gl.deleteTexture(t.texture); tiles.delete(key); }
+}
+// A level has to last for a moment before its tiles are loaded, so zooming past it does not download it.
+let waiting = 0, settled = -1;
+function loadSoon() {
+  waiting ||= setTimeout(() => {
+    waiting = 0;
+    const { level } = view();
+    if (level === settled) loadTiles(); else { settled = level; loadSoon(); }
+  }, 80);
+}
+
+// Wheel and trackpad zoom that follows the hand instead of jumping a step at a time.
+let wheel = null;
+function wheelStep(now) {
+  if (!wheel) return;
+  const left = wheel.to - wheel.zoom, dt = Math.min(64, now - wheel.last);
+  wheel.last = now;
+  wheel.zoom = Math.abs(left) < 0.001 ? wheel.to : wheel.zoom + left * (1 - Math.exp(-dt / 90));
+  const off = wheel.at.subtract(map.getSize().divideBy(2));
+  map._move(map.unproject(map.project(wheel.place, wheel.zoom).subtract(off), wheel.zoom), wheel.zoom);
+  if (wheel.zoom !== wheel.to) requestAnimationFrame(wheelStep); else { wheel = null; map._moveEnd(true); }
+}
+map.getContainer().addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const pixels = e.deltaY * [1, 33, 400][e.deltaMode], starting = !wheel;
+  if (starting) {
+    map._stop(); map._moveStart(true, false);
+    wheel = { zoom: map.getZoom(), to: map.getZoom(), last: performance.now() };
+  }
+  wheel.to = clamp(wheel.to - pixels / (e.ctrlKey ? 60 : 240), map.getMinZoom(), map.getMaxZoom());
+  wheel.at = map.mouseEventToContainerPoint(e);
+  wheel.place = map.containerPointToLatLng(wheel.at);
+  if (starting) requestAnimationFrame(wheelStep);
+}, { passive: false });
+map.on('mousedown zoomstart', () => { if (wheel) { wheel = null; map._moveEnd(true); } });
+
+// The address keeps the place you are looking at: #x,y,zoom
+const place = location.hash.slice(1).split(',').map(Number);
+map.fitBounds(bounds);
+map.setMinZoom(map.getZoom() - 1);
+if (place.length === 3 && place.every(Number.isFinite)) map.setView([place[1], place[0]], place[2]);
+map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${Math.round(c.lng)},${Math.round(c.lat)},${map.getZoom().toFixed(2)}`); });
+map.on('move resize', () => { drawMap(); loadSoon(); });
+drawMap();
+loadSoon();
+// The whole state in one picture lies under the tiles, so there is something to see while they load.
+getPicture('overview.webp').then((bitmap) => { overview = upload(bitmap, true); note(''); drawMap(); },
+  () => note('The map could not be loaded. Try again in a minute.'));
+
+const ZOOM = { in: () => map.zoomIn(1), out: () => map.zoomOut(1), fit: () => map.fitBounds(bounds) };
+$('#zoom').addEventListener('click', (e) => ZOOM[e.target.closest('[data-zoom]')?.dataset.zoom]?.());
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input[type=number]')) return;
+  ({ '+': ZOOM.in, '=': ZOOM.in, '-': ZOOM.out, 0: ZOOM.fit })[e.key]?.();
+});
+</script>
+</body>
+</html>

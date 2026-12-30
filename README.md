@@ -23,6 +23,8 @@ Ocean Beach, about 415 x 225 m of it. This one and the four below are cut straig
 <img src="images/apple-orchard.jpg" width="410" alt="Rows of apple trees with orange dirt roads between them">
 </p>
 
+You can look around the whole map in [the demo](https://greg-j.github.io/gtafactory/). It has sliders for the light and the colors, and you can change one color at a time, so the sea can be as green as you like. The page is one file, [index.html](index.html), and it runs from your own copy too.
+
 ## Who we are
 
 [GTA Factory](https://gtafactory.com) is a fan site for Grand Theft Auto VI. We built the things we wanted open on a second screen while playing:
