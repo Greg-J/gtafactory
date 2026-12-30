@@ -339,9 +339,14 @@ vec3 single(vec3 c) {
 
 void main() {
   vec4 source;
-  if (around > 0.) source = textureLod(picture, at, 2. + 4. * min(1., 8. * length(max(abs(at - .5) - .5, 0.)))); // past the map its edge colors drift out to sea
-  else source = texture(picture, at);
-  if (source.a < .999) discard; // tiles on the edge are empty where the map ends
+  if (around > 0.) { // the open sea, which starts over the last 300 m of the map so there is no line where it ends
+    vec2 inside = (.5 - abs(at - .5)) * vec2(13824, 18944);
+    source = vec4(texture(picture, (at + 1.) / 3.).rgb, 1. - smoothstep(0., 300., min(inside.x, inside.y)));
+    if (source.a <= 0.) discard;
+  } else {
+    source = texture(picture, at);
+    if (source.a < .999) discard; // tiles on the edge are empty where the map ends
+  }
   vec3 c = source.rgb;
   if (graded) {
     c = look(0, c);
@@ -353,7 +358,9 @@ void main() {
     c = mix(c, saturate(c, vibrance), clamp(1. - max(c.r, max(c.g, c.b)) + min(c.r, min(c.g, c.b)), 0., 1.));
     c = look(3, c);
   }
-  color = vec4(c, 1);
+  // A little noise keeps the smooth sea from showing steps.
+  if (around > 0.) c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+  color = vec4(c, source.a);
 }`;
 
 const canvas = $('#map').appendChild(Object.assign(document.createElement('canvas'), { id: 'picture' }));
@@ -382,9 +389,11 @@ function makeTexture(smooth) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return texture;
 }
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 gl.uniform1i(uniform.picture, 0);
 gl.uniform1i(uniform.tables, 1);
-const sea = makeTexture(true); // until the overview is there
+const plain = makeTexture(true); // until the overview is there
 gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([49, 86, 125, 255]));
 gl.activeTexture(gl.TEXTURE1);
 makeTexture(false);
@@ -695,7 +704,7 @@ applyVignette();
 // ---------- the map ----------
 
 // Game coordinates in meters: [Y, X], north is up. At zoom 0 a meter is one pixel, so level 0 (25 cm) is zoom 2 and level 4 is zoom -2.
-const WEST = -10752, NORTH = 10240, bounds = L.latLngBounds([-8704, WEST], [NORTH, 3072]);
+const WEST = -10752, NORTH = 10240, WIDTH = 13824, HEIGHT = 18944, bounds = L.latLngBounds([NORTH - HEIGHT, WEST], [NORTH, WEST + WIDTH]);
 const map = L.map('map', {
   crs: L.extend({}, L.CRS.Simple, { transformation: new L.Transformation(1, -WEST, -1, NORTH) }),
   minZoom: -6, maxZoom: 4, zoomSnap: 0, zoomControl: false, attributionControl: false, zoomAnimation: false,
@@ -703,7 +712,7 @@ const map = L.map('map', {
 });
 const COARSEST = 4, tileMeters = (level) => 256 * 2 ** level, columns = (level) => Math.ceil(54 / 2 ** level), lines = (level) => Math.ceil(74 / 2 ** level);
 const tiles = new Map(); // 'level/column/row' -> the tile, with its texture once it has loaded
-let overview = null;
+let overview = null, sea = null;
 
 // What is on the screen, in meters from the top left corner of the map.
 function view() {
@@ -723,22 +732,48 @@ function drawMap() {
     gl.uniform4f(uniform.box, (x0 - v.left) / v.width * 2 - 1, 1 - (y0 - v.top) / v.height * 2, (x1 - v.left) / v.width * 2 - 1, 1 - (y1 - v.top) / v.height * 2);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
-  const [width, height] = [13824, 18944], around = 4;
-  if (overview) {
-    gl.uniform1f(uniform.around, around);
-    picture(overview, -around * width, -around * height, (1 + around) * width, (1 + around) * height);
-    gl.uniform1f(uniform.around, 0);
-    picture(overview, 0, 0, width, height);
-  } else picture(sea, v.left, v.top, v.left + v.width, v.top + v.height);
-  if (v.level > COARSEST) return;
+  if (overview) picture(overview, 0, 0, WIDTH, HEIGHT);
+  else picture(plain, v.left, v.top, v.left + v.width, v.top + v.height);
   // Coarse tiles first and the right level last, so a tile that is still loading shows what is known of its place.
-  const shown = [...tiles.values()].filter((t) => t.texture && t.level >= v.level - 1).sort((a, b) => (a.level === v.level) - (b.level === v.level) || b.level - a.level);
+  const shown = [...tiles.values()].filter((t) => t.texture && v.level <= COARSEST && t.level >= v.level - 1).sort((a, b) => (a.level === v.level) - (b.level === v.level) || b.level - a.level);
   for (const t of shown) {
     const m = tileMeters(t.level), x = t.x * m, y = t.y * m;
     if (x > v.left + v.width || y > v.top + v.height || x + m < v.left || y + m < v.top) continue;
     t.seen = performance.now();
     picture(t.texture, x, y, x + m, y + m);
   }
+  if (sea) {
+    const around = 4; // how far it reaches, in maps
+    gl.uniform1f(uniform.around, around);
+    picture(sea, -around * WIDTH, -around * HEIGHT, (1 + around) * WIDTH, (1 + around) * HEIGHT);
+    gl.uniform1f(uniform.around, 0);
+  }
+}
+
+// The sea around the map. Every point is a mix of the colors along the whole edge of the map, the nearest counting most, so
+// they spread out softly. One map away it is a single blue.
+function makeSea(overview) {
+  const W = 108, H = 148, SIZE = 128, small = new Uint8Array(W * H * 4), buffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, buffer); // the overview at a 16th of its size
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, overview, 4);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, small);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(buffer);
+  const edge = [], add = (col, row, x, y) => { const i = (row * W + col) * 4; edge.push([x * WIDTH, y * HEIGHT, small[i] / 255, small[i + 1] / 255, small[i + 2] / 255]); };
+  for (let i = 0; i < W; i++) { add(i, 0, (i + 0.5) / W, 0); add(i, H - 1, (i + 0.5) / W, 1); }
+  for (let i = 0; i < H; i++) { add(0, i, 0, (i + 0.5) / H); add(W - 1, i, 1, (i + 0.5) / H); }
+  const mean = [2, 3, 4].map((ch) => edge.reduce((total, e) => total + e[ch], 0) / edge.length);
+  const data = new Float32Array(SIZE * SIZE * 4).fill(1);
+  for (let row = 0; row < SIZE; row++) for (let col = 0; col < SIZE; col++) {
+    const u = (col + 0.5) / SIZE * 3 - 1, v = (row + 0.5) / SIZE * 3 - 1, x = u * WIDTH, y = v * HEIGHT;
+    let r = 0, g = 0, b = 0, all = 0;
+    for (const [ex, ey, er, eg, eb] of edge) { const w = 1 / ((x - ex) ** 2 + (y - ey) ** 2 + 4096); r += er * w; g += eg * w; b += eb * w; all += w; }
+    const calm = smoothstep(0, 0.9, Math.hypot(Math.max(-u, u - 1, 0), Math.max(-v, v - 1, 0)));
+    [r, g, b].forEach((c, ch) => { data[(row * SIZE + col) * 4 + ch] = c / all * (1 - calm) + mean[ch] * calm; });
+  }
+  const texture = makeTexture(true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, SIZE, SIZE, 0, gl.RGBA, gl.FLOAT, data);
+  return texture;
 }
 
 async function getPicture(file, signal) {
@@ -832,7 +867,7 @@ map.on('move resize', () => { drawMap(); loadSoon(); });
 drawMap();
 loadSoon();
 // The whole state in one picture lies under the tiles, so there is something to see while they load.
-getPicture('overview.webp').then((bitmap) => { overview = upload(bitmap, true); note(''); drawMap(); },
+getPicture('overview.webp').then((bitmap) => { overview = upload(bitmap, true); sea = makeSea(overview); note(''); drawMap(); },
   () => note('The map could not be loaded. Try again in a minute.'));
 
 const ZOOM = { in: () => map.zoomIn(1), out: () => map.zoomOut(1), fit: () => map.fitBounds(bounds) };
